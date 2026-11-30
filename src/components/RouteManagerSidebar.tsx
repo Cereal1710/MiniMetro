@@ -22,7 +22,8 @@ import {
   Pause,
   Pencil,
   Check,
-  X
+  X,
+  ArrowRight
 } from 'lucide-react';
 import { MetroLine, GameInventory, Train, Station, StationShape, GameStats, MetroLineType, isBusLineType } from '../types/game';
 import { calculateLineLengthKm } from '../utils/geometry';
@@ -57,7 +58,7 @@ interface RouteManagerSidebarProps {
   onEditLineColor: (line: MetroLine, index: number) => void;
   onStartPlacingStation: () => void;
   onClearAllStations: () => void;
-  onOpenShop: () => void;
+  onOpenShop?: (category?: 'all' | 'rail' | 'bus' | 'services') => void;
   onOpenInspector?: () => void;
   onOpenLineSettings?: (line: MetroLine) => void;
   onToggleLineDepot?: (lineId: string) => void;
@@ -81,11 +82,23 @@ function getShapeGlyph(shape: StationShape): string {
   }
 }
 
-function getCircleBadgeTextClass(len: number): string {
+export function getCircleBadgeTextClass(len: number): string {
   if (len <= 2) return 'text-xs font-black';
-  if (len === 3) return 'text-[10px] font-black tracking-tight leading-none';
-  if (len === 4) return 'text-[8.5px] font-black tracking-tighter leading-none';
-  return 'text-[7.5px] font-black tracking-tighter leading-none';
+  if (len === 3) return 'text-[9.5px] font-black tracking-tight leading-none';
+  if (len === 4) return 'text-[8px] font-black tracking-tighter leading-none';
+  return 'text-[7px] font-black tracking-tighter leading-none';
+}
+
+export function getLineDisplayBadge(line: MetroLine, fallbackIndex: number): string {
+  if (line.code && line.code.trim().length > 0) {
+    return line.code.trim().toUpperCase().slice(0, 5);
+  }
+  const trimmed = (line.name || '').trim();
+  const match = trimmed.match(/^(?:Tuyến\s+(?:Buýt\s+)?|Line\s+)?([A-Za-z0-9]{1,5})(?:\s+|$)/i);
+  if (match && match[1]) {
+    return match[1].toUpperCase();
+  }
+  return isBusLineType(line.type) ? `B${fallbackIndex + 1}` : `${fallbackIndex + 1}`;
 }
 
 export const RouteManagerSidebar: React.FC<RouteManagerSidebarProps> = ({
@@ -133,6 +146,7 @@ export const RouteManagerSidebar: React.FC<RouteManagerSidebarProps> = ({
   const [editingLineId, setEditingLineId] = React.useState<string | null>(null);
   const [editingLineName, setEditingLineName] = React.useState<string>('');
   const [editingLineCode, setEditingLineCode] = React.useState<string>('');
+  const userCustomizedCodeRef = React.useRef<boolean>(false);
   const [networkTab, setNetworkTab] = React.useState<'metro' | 'bus'>('metro');
 
   // Chỉ tự động chuyển tab khi người chơi chủ động bấm chọn tuyến mới trên bản đồ
@@ -227,7 +241,7 @@ export const RouteManagerSidebar: React.FC<RouteManagerSidebarProps> = ({
             const isSelected = selectedLineId === line.id;
             const vehiclesCount = trains.filter(t => t.lineId === line.id).length;
             const isBusLine = isBusLineType(line.type);
-            const lineBadge = line.code || (isBusLine ? `B${idx + 1}` : `${idx + 1}`);
+            const lineBadge = getLineDisplayBadge(line, idx);
 
             return (
               <button
@@ -481,33 +495,24 @@ export const RouteManagerSidebar: React.FC<RouteManagerSidebarProps> = ({
                 </span>
               </div>
 
-              {/* Quick Actions for Bus: Buy bus & Buy bus line slot */}
-              <div className="grid grid-cols-2 gap-1.5 pt-1">
-                {onBuyBus && (
-                  <button
-                    type="button"
-                    onClick={onBuyBus}
-                    className="py-1 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[10px] font-bold transition flex items-center justify-center gap-1 cursor-pointer active:scale-95"
-                    title={lang === 'vi' ? `Mua thêm 1 xe buýt vào kho ($${busCost})` : `Buy 1 bus ($${busCost})`}
-                  >
-                    <Plus className="w-3 h-3 text-amber-400" />
-                    <span>{lang === 'vi' ? `+ Xe ($${busCost})` : `+ Bus ($${busCost})`}</span>
-                  </button>
-                )}
-
-                {onBuyBusLineSlot && (
-                  <button
-                    type="button"
-                    onClick={onBuyBusLineSlot}
-                    disabled={availableBusLines >= 12}
-                    className="py-1 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[10px] font-bold transition flex items-center justify-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50"
-                    title={lang === 'vi' ? `Mở thêm 1 slot tuyến buýt ($${busSlotCost})` : `Add 1 bus route slot ($${busSlotCost})`}
-                  >
-                    <Plus className="w-3 h-3 text-amber-400" />
-                    <span>{availableBusLines >= 12 ? (lang === 'vi' ? 'Đầy slot (12)' : 'Max (12)') : `+ Slot ($${busSlotCost})`}</span>
-                  </button>
-                )}
-              </div>
+              {/* Shop Link to buy buses & route quota */}
+              {onOpenShop && (
+                <button
+                  type="button"
+                  onClick={() => onOpenShop('bus')}
+                  className="w-full mt-1.5 py-1.5 px-2.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-xs font-bold transition flex items-center justify-between cursor-pointer active:scale-98"
+                  title={lang === 'vi' ? 'Mở Shop để mua thêm xe buýt ($150) và mở hạn mức tuyến mới' : 'Open Shop to buy buses ($150) & unlock new lines'}
+                >
+                  <span className="flex items-center gap-1.5 text-amber-300">
+                    <ShoppingBag className="w-3.5 h-3.5 text-amber-400" />
+                    <span>{lang === 'vi' ? 'Mua xe buýt & Mở tuyến' : 'Buy Bus & Unlock Slot'}</span>
+                  </span>
+                  <span className="text-[10px] font-semibold text-amber-400 flex items-center gap-1">
+                    <span>{lang === 'vi' ? 'Vào Shop' : 'Go to Shop'}</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </span>
+                </button>
+              )}
             </div>
 
             {/* Button to create new bus line */}
@@ -595,7 +600,10 @@ export const RouteManagerSidebar: React.FC<RouteManagerSidebarProps> = ({
                           type="text"
                           value={editingLineCode}
                           maxLength={5}
-                          onChange={(e) => setEditingLineCode(e.target.value.toUpperCase().slice(0, 5))}
+                          onChange={(e) => {
+                            userCustomizedCodeRef.current = true;
+                            setEditingLineCode(e.target.value.toUpperCase().slice(0, 5));
+                          }}
                           onKeyDown={(e) => {
                             e.stopPropagation();
                             if (e.key === 'Enter') {
@@ -621,7 +629,14 @@ export const RouteManagerSidebar: React.FC<RouteManagerSidebarProps> = ({
                           value={editingLineName}
                           maxLength={25}
                           autoFocus
-                          onChange={(e) => setEditingLineName(e.target.value)}
+                          onChange={(e) => {
+                            const newName = e.target.value;
+                            setEditingLineName(newName);
+                            if (!userCustomizedCodeRef.current) {
+                              const derived = getLineDisplayBadge({ ...line, name: newName, code: undefined }, idx);
+                              setEditingLineCode(derived);
+                            }
+                          }}
                           onKeyDown={(e) => {
                             e.stopPropagation();
                             if (e.key === 'Enter') {
@@ -671,7 +686,7 @@ export const RouteManagerSidebar: React.FC<RouteManagerSidebarProps> = ({
                       <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
                         {/* Line Badge (100% Circle NO MATTER WHAT, NEVER OVERFLOWS) */}
                         {(() => {
-                          const lineBadge = line.code || (isBusLineType(line.type) ? `B${idx + 1}` : `${idx + 1}`);
+                          const lineBadge = getLineDisplayBadge(line, idx);
                           return (
                             <button
                               onClick={(e) => {
@@ -696,9 +711,10 @@ export const RouteManagerSidebar: React.FC<RouteManagerSidebarProps> = ({
                             title={lang === 'vi' ? 'Bấm để đổi tên & kí hiệu tuyến' : 'Click to rename & edit line code'}
                             onClick={(e) => {
                               e.stopPropagation();
+                              userCustomizedCodeRef.current = !!(line.code && line.code.trim().length > 0);
                               setEditingLineId(line.id);
                               setEditingLineName(line.name);
-                              setEditingLineCode(line.code || (isBusLineType(line.type) ? `B${idx + 1}` : `${idx + 1}`));
+                              setEditingLineCode(getLineDisplayBadge(line, idx));
                             }}
                           >
                             {line.name}
@@ -706,9 +722,10 @@ export const RouteManagerSidebar: React.FC<RouteManagerSidebarProps> = ({
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
+                              userCustomizedCodeRef.current = !!(line.code && line.code.trim().length > 0);
                               setEditingLineId(line.id);
                               setEditingLineName(line.name);
-                              setEditingLineCode(line.code || (isBusLineType(line.type) ? `B${idx + 1}` : `${idx + 1}`));
+                              setEditingLineCode(getLineDisplayBadge(line, idx));
                             }}
                             title={lang === 'vi' ? 'Đổi tên & kí hiệu tuyến' : 'Rename & edit line code'}
                             className="p-0.5 rounded opacity-40 group-hover/name:opacity-100 hover:bg-slate-700/50 transition cursor-pointer text-[10px] shrink-0"

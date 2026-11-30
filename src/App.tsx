@@ -4,7 +4,7 @@ import { RouteManagerSidebar } from './components/RouteManagerSidebar';
 import { LineColorModal } from './components/LineColorModal';
 import { StationDetailModal } from './components/StationDetailModal';
 import { WeeklyModal } from './components/WeeklyModal';
-import { ShopModal } from './components/ShopModal';
+import { ShopModal, ShopCategory } from './components/ShopModal';
 import { GameOverModal } from './components/GameOverModal';
 import { TutorialModal } from './components/TutorialModal';
 import { StartMenuModal } from './components/StartMenuModal';
@@ -20,7 +20,6 @@ import { LineSettingsModal } from './components/LineSettingsModal';
 import { CityManagerModal } from './components/CityManagerModal';
 import { UrbanBankModal } from './components/UrbanBankModal';
 import { DailyChallengeModal } from './components/DailyChallengeModal';
-import { MiniMetroDock } from './components/MiniMetroDock';
 import { DonationModal } from './components/DonationModal';
 import { MassStationUpgradeModal } from './components/MassStationUpgradeModal';
 import { ZoomIn, ZoomOut, Maximize2, Move } from 'lucide-react';
@@ -297,6 +296,7 @@ export default function App() {
   const [inspectingStation, setInspectingStation] = useState<Station | null>(null);
   const [isWeeklyModalOpen, setIsWeeklyModalOpen] = useState(false);
   const [isShopModalOpen, setIsShopModalOpen] = useState(false);
+  const [shopCategory, setShopCategory] = useState<ShopCategory>('all');
   const [isDonationModalOpen, setIsDonationModalOpen] = useState(false);
   const [isMassUpgradeModalOpen, setIsMassUpgradeModalOpen] = useState(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
@@ -1673,6 +1673,7 @@ export default function App() {
       pal.textColor
     );
     if (created) {
+      created.code = `B0${busCount + 1}`.slice(0, 5);
       setSelectedLineId(created.id);
     }
     syncSnapshot();
@@ -1683,6 +1684,7 @@ export default function App() {
     if (!engine) return;
     engine.buyBus();
     syncSnapshot();
+    MetroEngine.saveToStorage(engine);
   }, [syncSnapshot]);
 
   const handleBuyBusLineSlot = useCallback(() => {
@@ -1690,6 +1692,7 @@ export default function App() {
     if (!engine) return;
     engine.buyBusLineSlot();
     syncSnapshot();
+    MetroEngine.saveToStorage(engine);
   }, [syncSnapshot]);
 
   const handleDeleteLine = useCallback((lId: string) => {
@@ -2003,7 +2006,10 @@ export default function App() {
           }}
           onResetGame={handleResetGame}
           onOpenTutorial={() => setIsTutorialOpen(true)}
-          onOpenShop={() => setIsShopModalOpen(true)}
+          onOpenShop={() => {
+            setShopCategory('all');
+            setIsShopModalOpen(true);
+          }}
           currentUser={currentUser}
           onOpenStartMenu={() => setIsStartMenuOpen(true)}
           onOpenAuth={() => setIsAuthModalOpen(true)}
@@ -2076,7 +2082,10 @@ export default function App() {
             onEditLineColor={(line, idx) => setEditingColorLine({ line, index: idx })}
             onStartPlacingStation={() => setIsPlacingStation(prev => !prev)}
             onClearAllStations={handleClearAllStations}
-            onOpenShop={() => setIsShopModalOpen(true)}
+            onOpenShop={(category) => {
+              setShopCategory(category || 'all');
+              setIsShopModalOpen(true);
+            }}
             onOpenInspector={() => setIsInspectorModalOpen(true)}
             onOpenLineSettings={(line) => setEditingSettingsLine(line)}
             onToggleLineDepot={handleToggleLineDepot}
@@ -2138,61 +2147,61 @@ export default function App() {
 
           {/* Floating Camera / Zoom HUD & Controls */}
           <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 flex items-center gap-2 z-20 pointer-events-auto">
-            {/* Shift Pan Indicator (Only shown when Shift is actually held down) */}
-            {isShiftDown && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-semibold backdrop-blur-md animate-in fade-in">
-                <Move className="w-3.5 h-3.5" />
-                <span>{lang === 'vi' ? 'Kéo để di chuyển' : 'Drag to pan'}</span>
+              {/* Shift Pan Indicator (Only shown when Shift is actually held down) */}
+              {isShiftDown && (
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-semibold backdrop-blur-md animate-in fade-in">
+                  <Move className="w-3.5 h-3.5" />
+                  <span>{lang === 'vi' ? 'Kéo để di chuyển' : 'Drag to pan'}</span>
+                </div>
+              )}
+
+              {/* Zoom Controls (Sleek Frosted Glass Pill) */}
+              <div className={`flex items-center rounded-xl p-1 border shadow-lg backdrop-blur-xl gap-0.5 ${
+                theme === 'dark' ? 'bg-slate-950/80 border-slate-800 text-slate-200' : 'bg-white/90 border-slate-200 text-slate-800'
+              }`}>
+                <button
+                  onClick={handleZoomOut}
+                  title={lang === 'vi' ? 'Thu nhỏ bản đồ' : 'Zoom Out'}
+                  className={`p-1.5 rounded-lg transition cursor-pointer active:scale-95 ${
+                    theme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-white' : 'hover:bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  onClick={handleResetCamera}
+                  title={lang === 'vi' ? 'Đặt lại 100% (Giữ Shift + cuộn để zoom)' : 'Reset 100%'}
+                  className={`px-2 py-0.5 rounded-md text-xs font-mono font-bold transition cursor-pointer ${
+                    theme === 'dark' ? 'hover:bg-slate-800 text-emerald-400' : 'hover:bg-slate-100 text-emerald-600'
+                  }`}
+                >
+                  {zoomPercent}%
+                </button>
+
+                <button
+                  onClick={handleZoomIn}
+                  title={lang === 'vi' ? 'Phóng to bản đồ' : 'Zoom In'}
+                  className={`p-1.5 rounded-lg transition cursor-pointer active:scale-95 ${
+                    theme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-white' : 'hover:bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+
+                <div className={`h-3 w-px mx-0.5 ${theme === 'dark' ? 'bg-slate-800' : 'bg-slate-200'}`} />
+
+                <button
+                  onClick={handleResetCamera}
+                  title={lang === 'vi' ? 'Căn giữa bản đồ' : 'Fit Map'}
+                  className={`p-1.5 rounded-lg transition cursor-pointer active:scale-95 ${
+                    theme === 'dark' ? 'hover:bg-slate-800 text-cyan-400 hover:text-cyan-300' : 'hover:bg-slate-100 text-cyan-600'
+                  }`}
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
               </div>
-            )}
-
-            {/* Zoom Controls (Sleek Frosted Glass Pill) */}
-            <div className={`flex items-center rounded-xl p-1 border shadow-lg backdrop-blur-xl gap-0.5 ${
-              theme === 'dark' ? 'bg-slate-950/80 border-slate-800 text-slate-200' : 'bg-white/90 border-slate-200 text-slate-800'
-            }`}>
-              <button
-                onClick={handleZoomOut}
-                title={lang === 'vi' ? 'Thu nhỏ bản đồ' : 'Zoom Out'}
-                className={`p-1.5 rounded-lg transition cursor-pointer active:scale-95 ${
-                  theme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-white' : 'hover:bg-slate-100 text-slate-600'
-                }`}
-              >
-                <ZoomOut className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                onClick={handleResetCamera}
-                title={lang === 'vi' ? 'Đặt lại 100% (Giữ Shift + cuộn để zoom)' : 'Reset 100%'}
-                className={`px-2 py-0.5 rounded-md text-xs font-mono font-bold transition cursor-pointer ${
-                  theme === 'dark' ? 'hover:bg-slate-800 text-emerald-400' : 'hover:bg-slate-100 text-emerald-600'
-                }`}
-              >
-                {zoomPercent}%
-              </button>
-
-              <button
-                onClick={handleZoomIn}
-                title={lang === 'vi' ? 'Phóng to bản đồ' : 'Zoom In'}
-                className={`p-1.5 rounded-lg transition cursor-pointer active:scale-95 ${
-                  theme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-white' : 'hover:bg-slate-100 text-slate-600'
-                }`}
-              >
-                <ZoomIn className="w-3.5 h-3.5" />
-              </button>
-
-              <div className={`h-3 w-px mx-0.5 ${theme === 'dark' ? 'bg-slate-800' : 'bg-slate-200'}`} />
-
-              <button
-                onClick={handleResetCamera}
-                title={lang === 'vi' ? 'Căn giữa bản đồ' : 'Fit Map'}
-                className={`p-1.5 rounded-lg transition cursor-pointer active:scale-95 ${
-                  theme === 'dark' ? 'hover:bg-slate-800 text-cyan-400 hover:text-cyan-300' : 'hover:bg-slate-100 text-cyan-600'
-                }`}
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-              </button>
             </div>
-          </div>
 
           {/* Station Builder Floating Mode Bar */}
           {isPlacingStation && (
@@ -2459,9 +2468,10 @@ export default function App() {
           totalTrainsCount={state.trains.length + state.inventory.unassignedTrains}
           theme={theme}
           lang={lang}
+          initialCategory={shopCategory}
           onClose={() => setIsShopModalOpen(false)}
           onBuyTrain={() => { engine?.buyTrain(); syncSnapshot(); if (engine) MetroEngine.saveToStorage(engine); }}
-          onBuyBus={() => { engine?.buyBus(); syncSnapshot(); if (engine) MetroEngine.saveToStorage(engine); }}
+          onBuyBus={handleBuyBus}
           onBuyBusLineSlot={handleBuyBusLineSlot}
           onBuyCarriage={() => { engine?.buyCarriage(); syncSnapshot(); if (engine) MetroEngine.saveToStorage(engine); }}
           onBuyLine={() => { engine?.buyLine(); syncSnapshot(); if (engine) MetroEngine.saveToStorage(engine); }}
